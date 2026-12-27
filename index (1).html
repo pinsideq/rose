@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>для тебя</title><link href="https://fonts.googleapis.com/css2?family=Marck+Script&display=swap" rel="stylesheet"><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#14040a}
+canvas{display:block;width:100%;height:100%}
+h1{position:fixed;top:calc(20px + env(safe-area-inset-top));width:100%;margin:0;text-align:center;font:26px "Marck Script",cursive;color:#f0c4cd}
+pre{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));height:130px;margin:0;padding:30px 12px 8px;overflow:hidden;border-radius:12px;background:#161b26;color:#c9d4e8;font:11px/1.5 monospace;display:flex;flex-direction:column;justify-content:flex-end}
+pre::before{content:"● ● ●   bloom.py";position:absolute;top:8px;left:12px;color:#8b93a7}
+b{position:fixed;left:16px;right:16px;bottom:calc(156px + env(safe-area-inset-bottom));text-align:center;font:400 clamp(32px,10vw,50px)/1.1 "Marck Script",cursive;color:#ffd9e2;text-shadow:0 0 6px #ff6b93,0 0 22px #e0245e,0 2px 3px #000;transition:opacity .4s,transform .4s;overflow-wrap:anywhere}
+b.off{opacity:0;transform:translateY(8px)}
+</style></head><body><canvas></canvas><h1>для тебя:</h1><b></b><pre></pre>
+<script>
+const WORD="ЛЮБЛЮ";   // ← буквы, из которых собрана роза
+const tg=window.Telegram&&Telegram.WebApp; if(tg){tg.ready();tg.expand()}
+// Имя приходит из ссылки: ?startapp=... (Telegram) или ?name=... (браузер)
+let NAME=new URLSearchParams(location.search).get('name')||'';
+try{const q=tg&&tg.initDataUnsafe.start_param;
+  if(q)NAME=new TextDecoder().decode(Uint8Array.from(atob(q.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch(e){}
+const LOVE=[NAME?NAME+', это тебе':'Это тебе','Ты самая красивая','Твоя улыбка лучше солнца','С тобой тепло','Ты моё счастье','Таких, как ты, больше нет','Обожаю твои глаза','Ты прекрасна всегда'];
+const big=document.querySelector('b');let shown=-1;
+const c=document.querySelector('canvas'),x=c.getContext('2d'),pre=document.querySelector('pre');
+let W,H,R;function size(){const d=Math.min(devicePixelRatio,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);R=Math.max(60,Math.min(W*.4,(H-300)*.42))}
+addEventListener('resize',size);size();
+const LAYERS=[[3,.3],[4,.45],[5,.6],[5,.76],[6,.92],[7,1.05]];
+const PAL=[...Array(16)].map((_,i)=>`hsl(${350-i/3} ${70+i}% ${18+i*4}%)`);
+const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+const petals=Array.from({length:40},()=>({x:Math.random(),y:Math.random(),s:2+Math.random()*4,v:.02+Math.random()*.04}));
+function rose(t){
+  const b=ease((t-.4)/4.3),yaw=t*.25,CW=5,CH=6,cells=new Map();
+  LAYERS.forEach(([k,len],l)=>{for(let i=0;i<k;i++){
+    const phi=6.283*i/k+l*.9+yaw, open=.08+(.2+l*.23)*b;  // наклон лепестка от оси
+    for(let a=0;a<=22;a++)for(let q=-14;q<=14;q++){
+      const u=a/22,v=q/14, edge=Math.sqrt(Math.max(0,1-Math.pow(u*1.15-.45,2)*2));
+      if(u>.55&&Math.abs(v)>edge)continue;
+      const wid=len*(.25+.75*Math.sin(u*1.9))*.62*(3.4/k+.25)*edge;
+      const tilt=open*(.35+u*.9), r=len*u*Math.sin(tilt)+.04, h=len*u*Math.cos(tilt)*.8-v*v*.04;
+      const th=phi+v*wid/(r+.25);
+      const X=r*Math.cos(th), Z=r*Math.sin(th);
+      const py=Z*.45-h*.75, depth=Z+h*.8;              // вид почти сверху
+      const sx=Math.round((W/2+X*R*(.55+.45*b))/CW), sy=Math.round((H*.42+py*R*(.55+.45*b))/CH);
+      const key=sx*1000+sy, old=cells.get(key);
+      if(old&&old.d>depth)continue;
+      let s=3+u*7+Math.cos(th+2.3)*2.5; if(u>.9||Math.abs(v)>.86)s+=4; if(u<.3)s-=2;
+      cells.set(key,{d:depth,x:sx*CW,y:sy*CH,s:Math.max(0,Math.min(15,s|0)),ch:WORD[(a+q+14+i)%WORD.length]});
+    }}});
+  return cells;
+}
+const CODE=`import math
+LAYERS = [(3, .30), (4, .45), (5, .60), (6, .92)]
+
+def bloom(t):
+    return ease((t - 0.4) / 4.3)
+
+def petal(layer, i, u, v):
+    phi = 2 * math.pi * i / k
+    tilt = mix(0.08, open, bloom(t))
+    width = length * math.sin(u * 1.9)
+    return rotate(phi, u, v * width)
+
+def render(screen, t):
+    for layer in LAYERS:
+        screen.put(petal(layer), "${WORD}")
+
+# для тебя ♥
+`;
+let start=performance.now();
+function frame(now){
+  const t=((now-start)/1000)%15;
+  x.globalCompositeOperation='source-over';
+  const g=x.createRadialGradient(W/2,H*.42,0,W/2,H*.42,H*.6);g.addColorStop(0,'#5a1226');g.addColorStop(1,'#14040a');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#c4566a';for(const p of petals.slice(0,14)){p.y=(p.y+p.v/60)%1;x.globalAlpha=.5;x.beginPath();x.ellipse(p.x*W+Math.sin(t+p.s)*12,p.y*H,p.s,p.s*.6,p.s,0,7);x.fill()}
+  const out=Math.max(0,t-10.6);
+  x.font='bold 7px monospace';x.textAlign='center';
+  let n=0;
+  for(const cell of rose(Math.min(t,10.6)).values()){
+    n++;const rnd=Math.abs(Math.sin(n*91.7)*1000)%1, e=Math.max(0,out-rnd*.8);
+    x.globalAlpha=Math.max(0,1-e/2.6);if(!x.globalAlpha)continue;
+    const px=cell.x+e*e*(30+rnd*60)+Math.sin(e*4+n)*e*6, py=cell.y-e*(rnd-.3)*50;
+    x.fillStyle=PAL[cell.s];
+    if(!e)x.fillRect(px-2.5,py-6,5,6),x.fillStyle=PAL[Math.min(15,cell.s+3)];
+    x.fillText(cell.ch,px,py);
+  }
+  x.globalAlpha=1;
+  const slot=((now-start)/2500)|0, i=slot%LOVE.length;
+  if(i!==shown){shown=i;big.textContent=LOVE[i]}
+  big.classList.toggle('off',(now-start)%2500>2100);
+  pre.textContent=CODE.slice(0,Math.floor(t/10.6*CODE.length)).split('\n').slice(-8).join('\n')+'▌';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
