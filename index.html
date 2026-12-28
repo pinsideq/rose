@@ -1,0 +1,169 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>для тебя</title><link href="https://fonts.googleapis.com/css2?family=Marck+Script&display=swap" rel="stylesheet"><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#14040a}
+canvas{display:block;width:100%;height:100%}
+h1{position:fixed;top:calc(20px + env(safe-area-inset-top));width:100%;margin:0;text-align:center;font:26px "Marck Script",cursive;color:#f0c4cd}
+pre{position:fixed;left:12px;width:min(230px,60vw);bottom:calc(12px + env(safe-area-inset-bottom));height:44px;margin:0;padding:20px 10px 6px;overflow:hidden;border-radius:12px;background:#161b26;color:#c9d4e8;font:9px/1.4 monospace;opacity:.85;white-space:pre;display:flex;flex-direction:column;justify-content:flex-end}
+pre::before{content:"● ● ●   bloom.py";position:absolute;top:5px;left:10px;color:#8b93a7}
+b{position:fixed;left:16px;right:16px;bottom:calc(100px + env(safe-area-inset-bottom));text-align:center;font:400 clamp(32px,10vw,50px)/1.1 "Marck Script",cursive;color:#ffd9e2;text-shadow:0 0 6px #ff6b93,0 0 22px #e0245e,0 2px 3px #000;transition:opacity .4s,transform .4s;overflow-wrap:anywhere}
+b.off{opacity:0;transform:translateY(8px)}
+button{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));border:1px solid #ff6b93;border-radius:24px;background:#3a0c1bcc;color:#ffd9e2;font:20px 'Marck Script',cursive;padding:10px 16px}
+</style></head><body><canvas></canvas><h1>для тебя:</h1><b></b><pre></pre><button>♪ включи музыку</button>
+<script>
+const WORD="ЛЮБЛЮ";   // ← буквы, из которых собрана роза
+const tg=window.Telegram&&Telegram.WebApp; if(tg){tg.ready();tg.expand()}
+// Имя приходит из ссылки: ?startapp=... (Telegram) или ?name=... (браузер)
+let NAME=new URLSearchParams(location.search).get('name')||'';
+try{const q=tg&&tg.initDataUnsafe.start_param;
+  if(q)NAME=new TextDecoder().decode(Uint8Array.from(atob(q.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch(e){}
+const LOVE=[NAME?NAME+', это тебе':'Это тебе','Ты самая красивая','Твоя улыбка лучше солнца','С тобой тепло','Ты моё счастье','Таких, как ты, больше нет','Обожаю твои глаза','Ты прекрасна всегда'];
+const big=document.querySelector('b');let shown=-1;
+const c=document.querySelector('canvas'),x=c.getContext('2d'),pre=document.querySelector('pre');
+let W,H,R;function size(){const d=Math.min(devicePixelRatio,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);R=Math.max(60,Math.min(W*.36,(H-260)*.38))}
+addEventListener('resize',size);size();
+const LAYERS=[[3,.3],[4,.45],[5,.6],[5,.76],[6,.92],[7,1.05]];
+const PAL=[...Array(16)].map((_,i)=>`hsl(${350-i/3} ${70+i}% ${18+i*4}%)`);
+const VIOLET=[...Array(16)].map((_,i)=>`hsl(${272+i} 65% ${22+i*4}%)`);
+const PEACH=[...Array(16)].map((_,i)=>`hsl(${14+i*2} 90% ${30+i*4}%)`);
+const MAIN=LAYERS;
+const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+const petals=Array.from({length:40},()=>({x:Math.random(),y:Math.random(),s:2+Math.random()*4,v:.02+Math.random()*.04}));
+function rose(t,cx,cy,rad,LAYERS,dir,f){
+  const b=ease((t-.4)/4.3),yaw=t*.25*dir,CW=5,CH=6,cells=new Map();
+  LAYERS.forEach(([k,len],l)=>{for(let i=0;i<k;i++){
+    const phi=6.283*i/k+l*.9+yaw, open=.08+(f.base+l*.23)*b;  // наклон лепестка от оси
+    for(let a=0;a<=22;a++)for(let q=-14;q<=14;q++){
+      const u=a/22,v=q/14, edge=Math.sqrt(Math.max(0,1-Math.pow(u*1.15-.45,2)*2));
+      if(u>.55&&Math.abs(v)>edge)continue;
+      const wid=(1-f.sharp*u*u)*len*(.25+.75*Math.sin(u*1.9))*.62*(3.4/k+.25)*edge;
+      const tilt=open*(.35+u*.9), r=len*u*Math.sin(tilt)+.04, h=len*u*Math.cos(tilt)*.8-v*v*.04;
+      const th=phi+v*wid/(r+.25);
+      const X=r*Math.cos(th), Z=r*Math.sin(th);
+      const py=Z*.45-h*.75, depth=Z+h*.8;              // вид почти сверху
+      const sx=Math.round((cx+X*rad*(.55+.45*b))/CW), sy=Math.round((cy+py*rad*(.55+.45*b))/CH);
+      const key=sx*1000+sy, old=cells.get(key);
+      if(old&&old.d>depth)continue;
+      let s=3+u*7+Math.cos(th+2.3)*2.5; if(u>.9||Math.abs(v)>.86)s+=4; if(u<.3)s-=2;
+      cells.set(key,{d:depth,x:sx*CW,y:sy*CH,s:Math.max(0,Math.min(15,s|0)),ch:WORD[(a+q+14+i)%WORD.length]});
+    }}});
+  return cells;
+}
+const CODE=`import math
+LAYERS = [(3, .30), (4, .45), (5, .60), (6, .92)]
+
+def bloom(t):
+    return ease((t - 0.4) / 4.3)
+
+def petal(layer, i, u, v):
+    phi = 2 * math.pi * i / k
+    tilt = mix(0.08, open, bloom(t))
+    width = length * math.sin(u * 1.9)
+    return rotate(phi, u, v * width)
+
+def render(screen, t):
+    for layer in LAYERS:
+        screen.put(petal(layer), "${WORD}")
+
+# для тебя ♥
+`;
+let start=performance.now();
+const FL=[ // [старт x,y,размер], [в букете x,y,размер], слои, поворот, форма, цвета
+ [[.19,.17,.44],[-.55,-.28,.36],[[5,.45],[6,.75],[7,1.05]],-1,{base:.4,sharp:.85},VIOLET],
+ [[.81,.6,.42],[.55,-.25,.36],[[9,.65],[13,1.1]],1,{base:1.05,sharp:.35},PEACH],
+ [[-.3,.4,.3],[-.02,-.66,.34],[[9,.65],[13,1.1]],-1,{base:1.05,sharp:.35},PEACH],
+ [[1.3,.3,.3],[-.38,.2,.3],[[5,.45],[6,.75],[7,1.05]],1,{base:.4,sharp:.85},VIOLET],
+ [[1.3,.6,.3],[.4,.22,.3],[[4,.5],[5,.75],[6,1]],-1,{base:.2,sharp:0},PAL],
+ [[.5,.39,1],[0,-.08,.58],MAIN,1,{base:.2,sharp:0},PAL]];
+const mix=(a,b,k)=>a+(b-a)*k;
+function shape(o,color,pts){o.fillStyle=color;o.beginPath();pts.forEach((p,i)=>i?o.lineTo(p[0],p[1]):o.moveTo(p[0],p[1]));o.fill()}
+// рисуем фигуру в маленьком холсте (1 точка = 1 клетка), потом выводим буквами
+const small=document.createElement('canvas'),sx=small.getContext('2d',{willReadFrequently:true});
+function pixels(draw){
+  const w=Math.ceil(W/5),h=Math.ceil(H*1.3/6);
+  if(small.width!==w||small.height!==h){small.width=w;small.height=h}
+  sx.setTransform(1,0,0,1,0,0);sx.clearRect(0,0,w,h);sx.setTransform(1/5,0,0,1/6,0,0);
+  draw(sx);
+  const d=sx.getImageData(0,0,w,h).data;
+  x.font='bold 7px monospace';x.textAlign='center';
+  for(let r=0;r<h;r++)for(let c=0;c<w;c++){
+    const i=(r*w+c)*4; if(d[i+3]<110)continue;
+    const shade=((c*7+r*13)%5-2)*7; // лёгкая неровность, как у лепестков
+    x.fillStyle=`rgb(${d[i]+shade},${d[i+1]+shade},${d[i+2]+shade})`;x.fillRect(c*5-2.5,r*6-6,5,6);
+    x.fillStyle='rgba(255,255,255,.35)';x.fillText(WORD[(c+r)%WORD.length],c*5,r*6);
+  }
+}
+function frame(now){
+  const t=((now-start)/1000)%19;
+  const g=x.createRadialGradient(W/2,H*.4,0,W/2,H*.4,H*.6);g.addColorStop(0,'#5a1226');g.addColorStop(1,'#14040a');
+  x.globalAlpha=1;x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#c4566a';x.globalAlpha=.5;for(const p of petals.slice(0,14)){p.y=(p.y+p.v/60)%1;x.beginPath();x.ellipse(p.x*W+Math.sin(t+p.s)*12,p.y*H,p.s,p.s*.6,p.s,0,7);x.fill()}
+  const m=ease((t-7)/3), give=ease((t-10.5)/2.5), fade=1-ease((t-18)/1);
+  const B=Math.min(W*.42,H*.21), bx=W/2+Math.sin(t*1.6)*4*give, by=H*.36+Math.sin(t*2.4)*3*give;
+  x.save();
+  // букет приближается к зрителю, будто его протягивают
+  x.translate(bx,by);x.scale(1+.12*give,1+.12*give);x.rotate(-.05*give);x.translate(-bx,-by);
+  const P=(u,v)=>[bx+u*B,by+v*B];
+  x.globalAlpha=m*fade;
+  pixels(o=>{
+  o.strokeStyle='#3f7a45';o.lineWidth=8;o.lineCap='round';
+  for(const f of FL){o.beginPath();o.moveTo(...P(f[1][0],f[1][1]));o.quadraticCurveTo(...P(f[1][0]*.2,.6),...P(-f[1][0]*.25,1.55));o.stroke()}
+  o.fillStyle='#4e8f52';for(const [u,v,r] of [[-.8,.1,-.6],[.8,.12,.6],[-.55,-.65,-1.1],[.55,-.65,1.1],[0,.3,0]]){o.beginPath();o.ellipse(...P(u,v),B*.12,B*.3,r,0,7);o.fill()}
+  shape(o,'#c98a98',[P(-.95,-.05),P(0,.25),P(.95,-.05),P(.12,1.35),P(-.12,1.35)]); // задняя бумага
+  });
+  x.font='bold 7px monospace';x.textAlign='center';
+  const T=Math.min(t,10);
+  for(const [from,to,layers,dir,f,pal] of FL){
+    const cx=mix(W*from[0],bx+to[0]*B,m), cy=mix(H*from[1],by+to[1]*B,m), rad=mix(R*from[2],B*to[2],m);
+    for(const cell of rose(T,cx,cy,rad,layers,dir,f).values()){
+      x.globalAlpha=fade;x.fillStyle=pal[cell.s];x.fillRect(cell.x-2.5,cell.y-6,5,6);
+      x.fillStyle=pal[Math.min(15,cell.s+3)];x.fillText(cell.ch,cell.x,cell.y);
+    }
+  }
+  x.globalAlpha=m*fade;
+  pixels(o=>{
+  shape(o,'#f3d9d0',[P(-.92,.08),P(.2,.72),P(.1,1.35),P(-.12,1.35)]); // обёртка спереди
+  shape(o,'#fbe9e2',[P(.92,.08),P(-.2,.72),P(-.1,1.35),P(.12,1.35)]);
+  shape(o,'#d6336c',[P(0,.95),P(-.42,.76),P(-.4,1.12)]);shape(o,'#d6336c',[P(0,.95),P(.42,.76),P(.4,1.12)]); // бант
+  shape(o,'#b02457',[P(-.04,.96),P(-.28,1.45),P(-.12,1.4),P(.02,1)]);shape(o,'#b02457',[P(.04,.96),P(.28,1.45),P(.12,1.4),P(-.02,1)]);
+  o.beginPath();o.fillStyle='#e8477f';o.arc(...P(0,.95),B*.09,0,7);o.fill();
+  });
+  x.restore();x.globalAlpha=1;
+  const slot=((now-start)/2500)|0, i=slot%LOVE.length;
+  const text=t>10.5?(NAME?NAME+', это тебе':'Это тебе'):LOVE[i];
+  if(big.textContent!==text)big.textContent=text;
+  big.classList.toggle('off',t<10.5&&(now-start)%2500>2100);
+  pre.style.opacity=.85*(1-m);
+  pre.textContent=CODE.slice(0,Math.floor(T/10*CODE.length)).split('\n').slice(-3).join('\n')+'▌';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const btn=document.querySelector('button');let ac,out,step=0,next=0;
+// Пахельбель, «Канон ре мажор»
+const BASS=[50,45,47,42,43,38,43,45];
+const UP=[[62,66,69],[61,64,69],[59,62,66],[57,61,66],[59,62,67],[57,62,66],[59,62,67],[61,64,69]];
+const TUNE=[78,76,74,73,71,69,71,73, 74,73,71,69,67,66,67,64];
+function note(m,at,len,vol){
+  [1,2,3,4].forEach((h,i)=>{const o=ac.createOscillator(),g=ac.createGain();
+    o.frequency.value=440*2**((m-69)/12)*h;
+    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol/[1,3,7,14][i],at+.012);
+    g.gain.exponentialRampToValueAtTime(.0001,at+len/(1+i*.6));
+    o.connect(g).connect(out);o.start(at);o.stop(at+len)})}
+function play(){
+  while(next<ac.currentTime+.3){
+    const bar=(step>>2)%8, k=step%4;
+    if(!k){note(BASS[bar],next,2.8,.14);note(TUNE[(step>>2)%16],next,2.6,.11)}
+    note(UP[bar][[0,1,2,1][k]],next,1.5,.06);
+    next+=.5;step++;
+  }
+}
+btn.onclick=()=>{
+  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();out=ac.createGain();
+    const d=ac.createDelay(),fb=ac.createGain();d.delayTime.value=.32;fb.gain.value=.3;
+    out.connect(ac.destination);out.connect(d);d.connect(fb).connect(d);d.connect(ac.destination);
+    next=ac.currentTime+.05;setInterval(play,100);btn.textContent='♪ выкл';ac.resume();return}
+  if(ac.state==='running'){ac.suspend();btn.textContent='♪ вкл'}else{ac.resume();btn.textContent='♪ выкл'}
+};
+</script></body></html>
